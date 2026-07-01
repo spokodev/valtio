@@ -374,6 +374,30 @@ describe('proxySet', () => {
       expect(snap2.has('val1')).toBe(false)
       expect(snap2.has('val2')).toBe(true)
     })
+
+    it('should recognize object members obtained from its own values()', () => {
+      const a = { id: 1 }
+      const b = { id: 2 }
+      const state = proxy({ set: proxySet([a, b]) })
+      const snap = snapshot(state)
+
+      const fromSnap = [...snap.set.values()]
+      expect(fromSnap).toHaveLength(2)
+      for (const value of fromSnap) {
+        expect(snap.set.has(value)).toBe(true)
+      }
+    })
+
+    it('should recognize object members obtained from its own forEach()', () => {
+      const a = { id: 1 }
+      const b = { id: 2 }
+      const state = proxy({ set: proxySet([a, b]) })
+      const snap = snapshot(state)
+
+      snap.set.forEach((value) => {
+        expect(snap.set.has(value)).toBe(true)
+      })
+    })
   })
 
   describe('ui updates - useSnapshot', async () => {

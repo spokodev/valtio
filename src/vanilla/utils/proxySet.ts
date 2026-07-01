@@ -69,6 +69,26 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
     }
   }
   const getMapForThis = (x: any) => snapMapCache.get(x) || indexMap
+  // On a snapshot, indexMap keys are the live proxies while the snapshot's own
+  // `data` holds the snapshotted (frozen) values, so a value obtained by
+  // iterating the snapshot won't match by identity. Rebuild a lookup keyed by
+  // the snapshot's own data values so has() round-trips on snapshots too.
+  const snapValueIndexCache = new WeakMap<object, Map<T, number>>()
+  const getValueIndexForThis = (x: any): Map<T, number> => {
+    const map = getMapForThis(x)
+    if (map === indexMap) {
+      return indexMap
+    }
+    let byValue = snapValueIndexCache.get(x)
+    if (!byValue) {
+      byValue = new Map()
+      for (const index of map.values()) {
+        byValue.set(x.data[index], index)
+      }
+      snapValueIndexCache.set(x, byValue)
+    }
+    return byValue
+  }
 
   if (initialValues) {
     if (typeof initialValues[Symbol.iterator] !== 'function') {
@@ -189,7 +209,11 @@ export function proxySet<T>(initialValues?: Iterable<T> | null) {
       const map = getMapForThis(this)
       const v = maybeProxify(value)
       this.epoch // touch property for tracking
-      return map.has(v)
+      if (map.has(v)) {
+        return true
+      }
+      // Fall back to matching by the snapshot's own (frozen) data values.
+      return getValueIndexForThis(this).has(value)
     },
     add(value: T) {
       if (!isProxy(this)) {
